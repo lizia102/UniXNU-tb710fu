@@ -22,7 +22,7 @@ defaults:
     shell: bash
 jobs:
   kernel:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 90
     steps:
       - name: Check out the private device project
@@ -70,11 +70,22 @@ jobs:
       - name: Install the official host tools
         run: |
           set -euo pipefail
-          brew install llvm lld mtools dtc
-          if ! command -v unifdef >/dev/null; then
-            brew install unifdef
-            echo "$(brew --prefix unifdef)/bin" >> "$GITHUB_PATH"
+          LLVM_PREFIX="$(brew --prefix llvm@20)"
+          sudo rm -rf /usr/local/opt/llvm
+          sudo ln -sfn "$LLVM_PREFIX" /usr/local/opt/llvm
+          if [ -d /usr/local/opt/lld ] || [ -e /usr/local/opt/lld ]; then
+            sudo rm -rf /usr/local/opt/lld
           fi
+          sudo ln -sfn "$LLVM_PREFIX" /usr/local/opt/lld
+          echo "$LLVM_PREFIX/bin" >> "$GITHUB_PATH"
+          brew install --force-bottle dtc
+          brew install --force-bottle unifdef
+          echo "$(brew --prefix unifdef)/bin" >> "$GITHUB_PATH"
+          hash -r
+          for t in clang llvm-nm llvm-objcopy llvm-lib lld-link ld.lld dtc unifdef cmake ninja; do
+            echo "tool $t -> $(command -v $t || true)"
+          done
+          ls -la /usr/local/opt/llvm/bin/ | grep -E 'lld|llvm-lib|llvm-rc|llvm-objcopy|llvm-nm|clang' || true
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
           xcrun --sdk macosx --show-sdk-version
@@ -105,11 +116,22 @@ jobs:
         run: |
           set -euo pipefail
           revision=$(python3 -c 'import json; print(json.load(open("upstream.lock.json"))["xnu_prelink"]["commit"])')
-            # The locked revision is an ancestor of the current upstream main
-            # branch, but is no longer advertised as a standalone ref.
-            git -C .work/UniXNU/kits/XnuPrelink fetch --unshallow origin main
+          ok=0
+          for i in 1 2 3 4 5; do
+            if git -C .work/UniXNU/kits/XnuPrelink fetch --depth=1 origin "$revision" || git -C .work/UniXNU/kits/XnuPrelink fetch origin "$revision"; then
+              ok=1
+              break
+            fi
+            sleep 5
+          done
+          if [ "$ok" != 1 ]; then
+            echo "Fetching all of UniXNU/XnuPrelink main with filter=blob:none as fallback"
+            git -C .work/UniXNU/kits/XnuPrelink remote set-url origin https://github.com/UniXNU/XnuPrelink.git
+            git -C .work/UniXNU/kits/XnuPrelink fetch --filter=blob:none origin main
+          fi
           git -C .work/UniXNU/kits/XnuPrelink checkout -q "$revision"
           git -C .work/UniXNU update-index --cacheinfo "160000,$revision,kits/XnuPrelink"
+          test "$(git -C .work/UniXNU/kits/XnuPrelink rev-parse HEAD)" = "$revision"
       # No restore-keys: an object tree produced by a different patch series must never
       # be reused, and the key is the whole input manifest.  Each cache is independent so
       # a patch edit only costs the XNU compile and keeps the pinned source checkouts.
