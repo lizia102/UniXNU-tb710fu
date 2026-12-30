@@ -1,0 +1,19 @@
+name: runner-probe
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15, macos-14]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - name: Check macOS runner and Xcode
+        run: |
+          echo "RUNNER_OS=$ImageOS VERSION=$ImageVersion"
+          sw_vers
+          ls -d /Applications/Xcode* 2>/dev/null || true
+          ls -la /Applications/Xcode_26.6.app/Contents/Developer 2>/dev/null || echo "NO_XCODE_26_6"
+          xcodebuild -version || true
