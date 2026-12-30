@@ -1,14 +1,27 @@
-name: runner-probe3
+name: intel-preflight
 on:
   push:
     branches: [ci-runner-probe]
 jobs:
-  probe:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04-arm, macos-13-xlarge, macos-14-xlarge, macos-15-xlarge, macos-26-xlarge]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 5
+  preflight:
+    runs-on: macos-26-intel
+    timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
     steps:
-      - run: uname -m && sw_vers || uname -a
+      - name: Verify toolchain on Intel macOS 26
+        run: |
+          set -euo pipefail
+          uname -m
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk macosx --show-sdk-version
+          brew install llvm lld mtools dtc
+          if ! command -v unifdef >/dev/null; then brew install unifdef; fi
+          LLVM_PREFIX=$(brew --prefix llvm)
+          LDFLAGS="-L$LLVM_PREFIX/lib" clang --version || "$LLVM_PREFIX/bin/clang" --version
+          mdir --version || true
+          dtc --version || true
+          df -h .
