@@ -1,6 +1,5 @@
-name: runner-probe2
+name: runner-probe3
 on:
-  workflow_dispatch:
   push:
     branches: [ci-runner-probe]
 jobs:
@@ -8,15 +7,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-13, macos-15-intel, macos-26-intel, macos-15-large, macos-14-large]
+        os: [ubuntu-24.04-arm, macos-13-xlarge, macos-14-xlarge, macos-15-xlarge, macos-26-xlarge]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 5
     steps:
-      - name: Check macOS runner and Xcode
-        run: |
-          echo "ImageOS=$ImageOS ImageVersion=$ImageVersion"
-          uname -m
-          sw_vers
-          ls -d /Applications/Xcode* 2>/dev/null || true
-          ls -la /Applications/Xcode_26.6.app/Contents/Developer 2>/dev/null || echo "NO_XCODE_26_6"
-          xcodebuild -version || true
+      - run: uname -m && sw_vers || uname -a
