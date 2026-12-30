@@ -5,23 +5,39 @@ on:
 jobs:
   preflight:
     runs-on: macos-26-intel
-    timeout-minutes: 15
+    timeout-minutes: 8
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
     steps:
-      - name: Verify toolchain on Intel macOS 26
+      - name: Verify preinstalled toolchain and bottles
         run: |
           set -euo pipefail
           uname -m
+          sysctl -n hw.ncpu
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
           xcrun --sdk macosx --show-sdk-version
-          brew install llvm lld mtools dtc
-          if ! command -v unifdef >/dev/null; then brew install unifdef; fi
-          LLVM_PREFIX=$(brew --prefix llvm)
-          LDFLAGS="-L$LLVM_PREFIX/lib" clang --version || "$LLVM_PREFIX/bin/clang" --version
-          mdir --version || true
-          dtc --version || true
+          ls -la /usr/local/opt/ || true
+          brew list --formula | head -100
+          LLVM20="$(brew --prefix llvm@20)"
+          echo "LLVM20=$LLVM20"
+          ls "$LLVM20/bin" | grep -E '^(clang|clang\+\+|llvm-nm|llvm-objcopy|llvm-lib|llvm-rc|ld.lld|lld-link)$' || true
+          if [ ! -e /usr/local/opt/llvm/bin/clang ]; then
+            sudo rm -rf /usr/local/opt/llvm
+            sudo ln -sfn "$LLVM20" /usr/local/opt/llvm
+          fi
+          ls -la /usr/local/opt/llvm/bin/clang
+          brew install --force-bottle dtc unifdef
+          if ! command -v unifdef >/dev/null; then
+            echo "$(brew --prefix unifdef)/bin" >> "$GITHUB_PATH"
+          fi
+          echo "clang: $(command -v clang)"; clang --version
+          echo "/usr/local/opt/llvm/bin/clang: $(/usr/local/opt/llvm/bin/clang --version | head -1)"
+          dtc --version
+          unifdef -V || true
+          python3 --version
+          python3 -c 'import sys; print(sys.version)'
           df -h .
+          git ls-remote https://github.com/UniXNU/XnuPrelink c9082c97af3e5445dbce5e1739d24dfa225c0042 || true
